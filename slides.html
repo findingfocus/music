@@ -147,7 +147,7 @@
 SLUG=2026-09-08_5                     <span class="c"># date + counter = filename</span>
 rclone copyto merged.json ffmedia:findingfocus-music/tracks.json \
   --header-upload <span class="s">"Cache-Control: no-cache"</span>  <span class="c"># index never caches</span></pre>
-  <p class="takeaway">Takeaway: there's no database to migrate — the JSON file in the bucket <em>is</em> the database.</p>
+  <p class="takeaway">Takeaway: there's no database to migrate — the JSON file in the bucket <em>is</em> the database. Every publish will snapshot the tracks.json into the tidal repo's git history, so it's versioned.</p>
 </div></section>
 
 <!-- 4 R2 -->
@@ -163,7 +163,7 @@ rclone copyto merged.json ffmedia:findingfocus-music/tracks.json \
 tracks.json                      <span class="c"># the index — newest first</span>
 tracks/2026-09-08_5.mp3          <span class="c"># the song (4.7 MB)</span>
 tracks/2026-09-08_5.peaks.json   <span class="c"># the waveform (~2 KB)</span></pre>
-  <p class="takeaway">Takeaway: publishing = copying 3 files. No server code, no deploy pipeline.</p>
+  <p class="takeaway">Takeaway: publishing = copying 3 files. No server code, no deploy pipeline. And the index isn't single-copy — the prior version is committed to git on every publish.</p>
 </div></section>
 
 <!-- 5 NAMES -->
