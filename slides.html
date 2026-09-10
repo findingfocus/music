@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>findingfocus.music — record → script → player</title>
+<style>
+  :root{
+    --bg:#08080f; --bg2:#0d0d1a; --panel:#12121f; --line:#26263a;
+    --ink:#f1efff; --muted:#a5a3c4; --dim:#6f6d94;
+    --accent:#a78bfa; --accent2:#7c3aed; --accent-soft:rgba(167,139,250,.13);
+    --green:#34d399; --amber:#fbbf24; --cyan:#67e8f9;
+    --mono:ui-monospace,'SF Mono','Cascadia Code',Menlo,Consolas,monospace;
+    --sans:Inter,-apple-system,'Segoe UI',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box} html,body{height:100%}
+  body{margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans); overflow:hidden; -webkit-font-smoothing:antialiased;}
+  .glow{position:fixed; inset:0; pointer-events:none; z-index:0;
+    background:radial-gradient(700px 420px at 15% 10%, rgba(124,58,237,.28), transparent 60%),
+      radial-gradient(800px 500px at 85% 90%, rgba(167,139,250,.16), transparent 60%);}
+  .grid-bg{position:fixed; inset:0; z-index:0; opacity:.5; pointer-events:none;
+    background-image:linear-gradient(rgba(167,139,250,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(167,139,250,.05) 1px,transparent 1px);
+    background-size:44px 44px;
+    mask-image:radial-gradient(ellipse 90% 80% at 50% 40%, black 30%, transparent 75%);}
+  #bar{position:fixed; top:0; left:0; height:3px; width:0%; z-index:50;
+    background:linear-gradient(90deg,var(--accent2),var(--accent),var(--cyan)); transition:width .35s ease;}
+  #deck{position:relative; z-index:1; height:100vh; width:100vw;}
+  .slide{position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    padding:40px 20px 76px; opacity:0; transform:translateY(14px) scale(.995);
+    transition:opacity .3s ease, transform .3s ease; pointer-events:none;}
+  .slide.active{opacity:1; transform:none; pointer-events:auto;}
+  .card{width:min(920px,100%); max-height:100%; overflow:auto;
+    background:linear-gradient(180deg,var(--panel),var(--bg2));
+    border:1px solid var(--line); border-radius:20px; padding:38px 42px; position:relative;
+    box-shadow:0 30px 80px rgba(0,0,0,.5);}
+  .card::before{content:""; position:absolute; top:0; left:32px; right:32px; height:1px;
+    background:linear-gradient(90deg,transparent,var(--accent),transparent); opacity:.6;}
+  .kicker{font-family:var(--mono); font-size:12px; letter-spacing:.18em; text-transform:uppercase; color:var(--accent); margin-bottom:12px;}
+  .kicker span{color:var(--dim); letter-spacing:.06em;}
+  h1{font-size:clamp(32px,4.6vw,54px); line-height:1.02; margin:0 0 12px; letter-spacing:-.03em;}
+  h1 em{font-style:normal; background:linear-gradient(90deg,#c4b5fd,#a78bfa,#67e8f9);
+    -webkit-background-clip:text; background-clip:text; color:transparent;}
+  h2{font-size:clamp(24px,3vw,34px); margin:0 0 8px; letter-spacing:-.02em;}
+  h2 em{font-style:normal; color:var(--accent);}
+  p{color:var(--muted); font-size:16px; line-height:1.65; margin:8px 0;}
+  p strong{color:var(--ink);}
+  .takeaway{border-left:3px solid var(--accent); padding:2px 0 2px 14px; margin:14px 0 0; color:var(--ink); font-size:15px;}
+  .sub{font-size:12.5px; color:var(--dim); font-family:var(--mono); line-height:1.6;}
+  .row{display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;}
+  .pill{font-family:var(--mono); font-size:12px; border:1px solid var(--line); background:#0e0e1a; padding:6px 11px; border-radius:999px; color:var(--muted);}
+  .pill b{color:var(--accent);}
+  code,.mono{font-family:var(--mono);}
+  pre{background:#07070e; border:1px solid var(--line); border-radius:12px; padding:14px 16px;
+    font-family:var(--mono); font-size:13px; line-height:1.7; overflow:auto; color:#d9d6f5; margin:12px 0 0; white-space:pre;}
+  pre .c{color:#6f6d94} pre .k{color:var(--accent)} pre .s{color:var(--green)} pre .f{color:var(--cyan)} pre .n{color:var(--amber)}
+  .term{border-radius:12px; overflow:hidden; border:1px solid var(--line); margin-top:12px;}
+  .term-bar{display:flex; gap:6px; align-items:center; background:#151524; padding:8px 13px; font-family:var(--mono); font-size:11.5px; color:var(--dim);}
+  .dot{width:10px; height:10px; border-radius:50%;}
+  .term pre{border:0; border-radius:0; margin:0; background:#08080f;}
+  .flow{display:flex; align-items:stretch; gap:0; margin-top:18px; flex-wrap:wrap;}
+  .step{flex:1 1 0; min-width:130px; background:#0c0c17; border:1px solid var(--line); padding:12px 10px; text-align:center;}
+  .step:first-child{border-radius:12px 0 0 12px} .step:last-child{border-radius:0 12px 12px 0}
+  .step .big{font-size:20px} .step h5{margin:6px 0 4px; font-size:13.5px;} .step p{font-size:11.5px; margin:0; font-family:var(--mono);}
+  .arrow{align-self:center; padding:0 7px; color:var(--accent); font-weight:700;}
+  #wave{width:100%; height:84px; display:block; margin-top:16px; background:#08080f; border:1px solid var(--line); border-radius:12px;}
+  #hud{position:fixed; bottom:0; left:0; right:0; z-index:40; display:flex; align-items:center; justify-content:space-between;
+    padding:12px 20px; font-family:var(--mono); font-size:12px; color:var(--dim);
+    background:linear-gradient(180deg,transparent,rgba(8,8,15,.92));}
+  #hud kbd{border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; padding:2px 7px; background:#141422; color:var(--muted); font-family:var(--mono); font-size:11px;}
+  #dots{display:flex; gap:7px; align-items:center;}
+  #dots button{width:8px; height:8px; border-radius:50%; border:0; background:#2c2c46; cursor:pointer; padding:0;}
+  #dots button.on{background:var(--accent); box-shadow:0 0 10px var(--accent); width:22px; border-radius:99px; transition:all .25s;}
+  a{color:var(--accent);} .hl{color:var(--accent); font-weight:600;}
+  pre{position:relative;}
+  .copy{position:absolute; top:8px; right:8px; font-family:var(--mono); font-size:11px;
+    border:1px solid var(--line); background:#1a1a2e; color:var(--accent);
+    border-radius:8px; padding:5px 10px; cursor:pointer; opacity:.85;}
+  .copy:hover{background:var(--accent-soft); opacity:1;}
+  .demo-label{font-family:var(--mono); font-size:11.5px; color:var(--dim); margin:14px 0 -8px;}
+  .demo-label b{color:var(--cyan);}
+  .biglinks{display:flex; flex-direction:column; gap:14px; max-width:560px; margin:26px auto 0;}
+  .biglinks a{display:flex; align-items:center; gap:14px; text-decoration:none;
+    background:#0c0c17; border:1px solid var(--line); border-radius:16px;
+    padding:16px 22px; font-family:var(--mono); font-size:clamp(20px,3vw,28px);
+    color:var(--ink); letter-spacing:-.01em; transition:border-color .2s, background .2s;}
+  .biglinks a:hover{border-color:var(--accent); background:var(--accent-soft);}
+  .biglinks .ico{font-size:1.2em;}
+  .biglinks .tag{margin-left:auto; font-size:12px; background:var(--accent-soft);
+    color:var(--accent); border:1px solid rgba(167,139,250,.35);
+    padding:4px 12px; border-radius:99px; white-space:nowrap;}
+  ul.plain{margin:10px 0 0; padding-left:20px; color:var(--muted); font-size:15px; line-height:1.75;}
+  ul.plain b{color:var(--ink);}
+  @media(max-width:700px){.card{padding:24px 18px}}
+</style>
+</head>
+<body>
+<div class="glow"></div><div class="grid-bg"></div>
+<div id="bar"></div>
+<div id="deck">
+
+<!-- 1 COVER -->
+<section class="slide"><div class="card">
+  <div class="kicker">findingfocus.music <span>/ record → script → player · no deploys</span></div>
+  <h1>Record tonight.<br><em>Publish nightly.</em></h1>
+  <p>I record my nightly TidalCycles track, run one script — it <strong>names it, encodes it, generates peaks, uploads to R2</strong> — and the site loads the new track in the player. Static site. No backend. No redeploy.</p>
+  <canvas id="wave" width="900" height="84"></canvas>
+  <div class="row">
+    <div class="pill"><b>findingfocus.music</b> · SvelteKit static</div>
+    <div class="pill">bucket <b>findingfocus-music</b> · rclone</div>
+    <div class="pill">press <b>→</b></div>
+  </div>
+</div></section>
+
+<!-- 2 END RESULT -->
+<section class="slide"><div class="card">
+  <div class="kicker">01 · the end result <span>/ the whole deploy is one command</span></div>
+  <h2>The loop: <em>record → run → live</em></h2>
+  <div class="flow">
+    <div class="step"><div class="big">🎛️</div><h5>Record</h5><p>~/recordings/<br>2026-09-08.wav</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="big">⚡</div><h5>Run script</h5><p>names · peaks<br>uploads</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="big">☁️</div><h5>R2</h5><p>mp3 + peaks<br>tracks.json</p></div>
+    <div class="arrow">→</div>
+    <div class="step"><div class="big">〰️</div><h5>Player</h5><p>new track<br>on top</p></div>
+  </div>
+  <div class="term"><div class="term-bar"><span class="dot" style="background:#f87171"></span><span class="dot" style="background:#fbbf24"></span><span class="dot" style="background:#34d399"></span>&nbsp; real run</div><pre>$ bin/publish-nightly.sh
+<span class="n">title :</span> Picuris Erosion   <span class="n">from :</span> ~/recordings/2026-09-08.wav
+<span class="n">peaks :</span> 1580 bars         <span class="n">code :</span> yes (2026-09-08.tidal)
+<span style="color:var(--green)">published: Picuris Erosion (20260908_5)</span>
+<span class="c"># refresh the site — track 5 is already on top. nothing else shipped.</span></pre></div>
+</div></section>
+
+<!-- 3 SCRIPT -->
+<section class="slide"><div class="card">
+  <div class="kicker">02 · the script <span>/ bin/publish-nightly.sh does 4 jobs</span></div>
+  <h2>One script, <em>four jobs</em></h2>
+  <p>It figures out the next track number from the live index, then encodes, builds the waveform, and uploads. That's the entire backend — a bash script I run from my laptop.</p>
+  <ul class="plain">
+    <li><b>1 · Number it</b> — reads <span class="mono">tracks.json</span>, takes max index + 1</li>
+    <li><b>2 · Encode it</b> — <span class="mono">ffmpeg</span> → 192k MP3</li>
+    <li><b>3 · Draw it</b> — <span class="mono">peaks.py</span> → tiny waveform file</li>
+    <li><b>4 · Ship it</b> — <span class="mono">rclone</span> → 3 files to R2</li>
+  </ul>
+  <p class="fname"><b>bin/publish-nightly.sh</b> · the interesting bit — the counter lives in the cloud</p>
+  <pre>TITLE=$(python3 bin/names.py $NEXT)  <span class="c"># → "Picuris Erosion"</span>
+SLUG=2026-09-08_5                     <span class="c"># date + counter = filename</span>
+rclone copyto merged.json ffmedia:findingfocus-music/tracks.json \
+  --header-upload <span class="s">"Cache-Control: no-cache"</span>  <span class="c"># index never caches</span></pre>
+  <p class="takeaway">Takeaway: there's no database to migrate — the JSON file in the bucket <em>is</em> the database.</p>
+</div></section>
+
+<!-- 4 R2 -->
+<section class="slide"><div class="card">
+  <div class="kicker">03 · storage <span>/ Cloudflare R2 via rclone</span></div>
+  <h2>R2 <em>is</em> the database</h2>
+  <p>Three files per track. The browser fetches the index, then streams the MP3. Because the bucket supports range requests, the player can seek without downloading the whole song.</p>
+  <p class="fname"><b>terminal</b> · real bucket, real response</p>
+  <pre>$ curl -sI https://media.findingfocus.music/tracks/2026-09-08_5.mp3
+<span class="f">content-type: audio/mpeg</span>   <span class="f">accept-ranges: bytes</span>
+<span class="c"># ↑ streams + seeks. that's all the player needs.</span>
+
+tracks.json                      <span class="c"># the index — newest first</span>
+tracks/2026-09-08_5.mp3          <span class="c"># the song (4.7 MB)</span>
+tracks/2026-09-08_5.peaks.json   <span class="c"># the waveform (~2 KB)</span></pre>
+  <p class="takeaway">Takeaway: publishing = copying 3 files. No server code, no deploy pipeline.</p>
+</div></section>
+
+<!-- 5 NAMES -->
+<section class="slide"><div class="card">
+  <div class="kicker">04 · names <span>/ never title a track again</span></div>
+  <h2>2,275 nights of <em>titles</em></h2>
+  <p>91 New Mexico landmarks × 25 processes. The two lists share no common factor, so both words change every night. Track 5 is tonight — 6 is already reserved for tomorrow.</p>
+  <p class="fname"><b>terminal</b> · the index → title progression (these are the real live tracks)</p>
+  <pre>1 → Wheeler Drift            <span class="c"># 20260829_1 · live ✓</span>
+2 → Truchas Oscillation      <span class="c"># 20260901_2 · live ✓</span>
+3 → Venado Snowmelt          <span class="c"># 20260902_3 · live ✓</span>
+4 → Jicarita Monsoon         <span class="c"># 20260903_4 · live ✓</span>
+<span class="f">5 → Picuris Erosion          # 20260908_5 · live ✓ ← tonight</span>
+6 → Lake Uplift              <span class="c"># tomorrow, already waiting</span></pre>
+  <p class="fname"><b>bin/names.py</b> · the whole trick is one line of modular arithmetic</p>
+  <pre>n = ((index - 1) % table[<span class="s">"total"</span>]) + 1  <span class="c"># wrap around 2275, never repeat early</span>
+<span class="k">return</span> table[<span class="s">"names"</span>][n - 1]         <span class="c"># → "Picuris Erosion"</span></pre>
+</div></section>
+
+<!-- 6 PEAKS -->
+<section class="slide"><div class="card">
+  <div class="kicker">05 · waveform <span>/ bin/peaks.py — the crowd favorite</span></div>
+  <h2>Waveforms without <em>decoding</em></h2>
+  <p>Decoding a 4-minute MP3 in the browser just to draw bars is wasteful. So the script pre-computes loudness ~8×/second, squashes it to 0–100, and ships ~2KB of JSON. The player draws <em>that</em> instantly.</p>
+  <p class="fname"><b>bin/peaks.py</b> · the core idea — loudness per slice, normalized to the 95th percentile</p>
+  <pre>bars.<span class="f">append</span>(rms_energy_of_slice)          <span class="c"># one number per ~⅛ second</span>
+ref = <span class="f">sorted</span>(bars)[<span class="f">int</span>(len(bars) * 0.95)]  <span class="c"># ignore stray peaks, scale to typical-loud</span>
+<span class="k">return</span> [v / ref * 100 <span class="k">for</span> v <span class="k">in</span> bars]       <span class="c"># → 0–100</span></pre>
+  <p class="fname"><b>terminal</b> · tonight's real waveform file</p>
+  <pre>$ curl -s …/tracks/2026-09-08_5.peaks.json | head -c 90; echo
+{<span class="s">"peaks"</span>: [0,0,0,0,0,93,27,9,3,2,1,0,0,…]}   <span class="f">1580 bars</span></pre>
+</div></section>
+
+<!-- 7 SOURCE -->
+<section class="slide"><div class="card">
+  <div class="kicker">06 · source code <span>/ every track ships the code that made it</span></div>
+  <h2>The song comes <em>with its code</em></h2>
+  <p>My Tidal patterns live in a git repo (<span class="mono">findingfocus.io/findingfocus/tidal</span>). The script pulls tonight's file — <span class="mono">2026-09-08.tidal</span> — and embeds the full source plus a link inside the track entry. The site shows it in a copyable overlay.</p>
+  <p class="fname"><b>terminal</b> · the actual pull, and what the player displays</p>
+  <pre>$ curl -s …/tidal/raw/branch/main/2026-09-08.tidal | head -3
+d1 $ slow 8 $ n <span class="s">"0 . 3 . 5 . &lt;7 2&gt;"</span> # s <span class="s">"superpiano"</span>
+  # sustain 8
+  # room 0.8 # size 0.9</pre>
+  <p class="takeaway">Takeaway: the music is reproducible — the pattern <em>is</em> the liner note.</p>
+</div></section>
+
+<!-- 8 SITE -->
+<section class="slide"><div class="card">
+  <div class="kicker">07 · the player <span>/ how the new track just appears</span></div>
+  <h2>The site just <em>asks R2</em></h2>
+  <p>Fully static SvelteKit — prerendered once, never redeployed. On every load it fetches the index fresh (<span class="mono">no-store</span>), so tonight's publish is there on next refresh. Wavesurfer handles <strong>playback + seeking</strong> — peaks handle <strong>the pixels</strong>, rendering before a single audio byte decodes.</p>
+  <p class="fname"><b>src/lib/tracks.ts</b> · fetch the index, always fresh</p>
+  <pre><span class="k">const</span> res = <span class="k">await</span> <span class="f">fetch</span>(<span class="s">"…/tracks.json"</span>, { cache: <span class="s">'no-store'</span> });
+<span class="k">return</span> res.<span class="f">json</span>();   <span class="c"># newest first — [0] is tonight</span></pre>
+  <p class="fname"><b>Player.svelte</b> · switching tracks = hand peaks to wavesurfer</p>
+  <pre><span class="f">setAuthoredPeaks</span>(t.peaks);
+ws.<span class="f">load</span>(t.url, [t.peaks.<span class="f">map</span>(p =&gt; p / 100)], t.duration);</pre>
+  <p class="takeaway">Takeaway: zero deploy because there's nothing to deploy — data, not code, changed.</p>
+</div></section>
+
+<!-- 9 DEMO -->
+<section class="slide"><div class="card">
+  <div class="kicker">08 · live demo <span>/ click ⧉ to copy, paste into terminal</span></div>
+  <h2>Go <em>curl it.</em></h2>
+
+  <div class="demo-label"><b>1 ·</b> track names — what's live right now</div>
+  <pre><button class="copy" data-copy="curl -s https://media.findingfocus.music/tracks.json | jq -r '.[] | &quot;\(.id)  \(.title)  \(.duration | floor)s&quot;'">⧉ copy</button><code>curl -s https://media.findingfocus.music/tracks.json | \
+  jq -r '.[] | "\(.id)  \(.title)  \(.duration | floor)s"'</code>
+<span class="c"># 20260908_5  Picuris Erosion  197s
+# 20260903_4  Jicarita Monsoon  177s …</span></pre>
+
+  <div class="demo-label"><b>2 ·</b> peaks — the tiny waveform file (1580 bars, ~2 KB)</div>
+  <pre><button class="copy" data-copy="curl -s https://media.findingfocus.music/tracks/2026-09-08_5.peaks.json | jq -c '{bars: (.peaks | length), max: (.peaks | max), first20: .peaks[:20]}'">⧉ copy</button><code>curl -s https://media.findingfocus.music/tracks/2026-09-08_5.peaks.json | \
+  jq -c '{bars: (.peaks | length), max: (.peaks | max), first20: .peaks[:20]}'</code>
+<span class="c"># {"bars":1580,"max":100,"first20":[0,0,0,0,0,93,27,9,3,2,…]}</span></pre>
+
+  <div class="demo-label"><b>3 ·</b> audio streams + seeks — what the player needs</div>
+  <pre><button class="copy" data-copy="curl -sI https://media.findingfocus.music/tracks/2026-09-08_5.mp3 | grep -iE '^(HTTP|content-type|content-length|accept-ranges)'">⧉ copy</button><code>curl -sI https://media.findingfocus.music/tracks/2026-09-08_5.mp3 | \
+  grep -iE '^(HTTP|content-type|content-length|accept-ranges)'</code>
+<span class="c"># HTTP/2 200 · content-type: audio/mpeg · accept-ranges: bytes</span></pre>
+
+  <div class="demo-label"><b>4 ·</b> the code that made tonight's track</div>
+  <pre><button class="copy" data-copy="curl -s https://findingfocus.io/findingfocus/tidal/raw/branch/main/2026-09-08.tidal | head -5">⧉ copy</button><code>curl -s https://findingfocus.io/findingfocus/tidal/raw/branch/main/2026-09-08.tidal | head -5</code>
+<span class="c"># d1 $ slow 8 $ n "0 . 3 . 5 . &lt;7 2&gt;" # s "superpiano" …</span></pre>
+</div></section>
+
+<!-- 10 OUTRO -->
+<section class="slide"><div class="card" style="text-align:center">
+  <div class="kicker" style="text-align:center">thanks for listening</div>
+  <h1 style="text-align:center">Check it <em>out.</em></h1>
+  <p style="text-align:center; max-width:560px; margin:12px auto;">Listen to the nightly tracks, and dig through the patterns + player source if you're curious how it all fits together.</p>
+  <div class="biglinks">
+    <a href="https://findingfocus.music" target="_blank" rel="noopener"><span class="ico">🎧</span>findingfocus.music<span class="tag">the site</span></a>
+    <a href="https://findingfocus.io" target="_blank" rel="noopener"><span class="ico">💻</span>findingfocus.io<span class="tag">source code</span></a>
+    <a href="https://tidalcycles.org" target="_blank" rel="noopener"><span class="ico">〰️</span>tidalcycles.org<span class="tag">make your own</span></a>
+  </div>
+</div></section>
+
+</div>
+
+<div id="hud">
+  <div id="dots"></div>
+  <div><kbd>←</kbd> <kbd>→</kbd> &nbsp;or&nbsp; <kbd>space</kbd> &nbsp;·&nbsp; <span id="count"></span></div>
+</div>
+
+<script>
+const slides=[...document.querySelectorAll('.slide')];
+const dots=document.getElementById('dots'), bar=document.getElementById('bar'), count=document.getElementById('count');
+let i=0;
+slides.forEach((_,k)=>{const b=document.createElement('button');b.setAttribute('aria-label','slide '+(k+1));b.onclick=(e)=>{e.stopPropagation();go(k);};dots.appendChild(b);});
+function go(k){
+  i=Math.max(0,Math.min(slides.length-1,k));
+  slides.forEach((s,j)=>s.classList.toggle('active',j===i));
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));
+  bar.style.width=((i+1)/slides.length*100)+'%';
+  count.textContent=(i+1)+' / '+slides.length;
+  try{history.replaceState(null,'','#'+(i+1));}catch(e){}
+}
+addEventListener('keydown',e=>{
+  if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();go(i+1);}
+  else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();go(i-1);}
+  else if(e.key==='Home')go(0); else if(e.key==='End')go(slides.length-1);
+});
+let tx=null;
+addEventListener('touchstart',e=>tx=e.touches[0].clientX,{passive:true});
+addEventListener('touchend',e=>{if(tx==null)return;const dx=e.changedTouches[0].clientX-tx;if(Math.abs(dx)>40)go(i+(dx<0?1:-1));tx=null;},{passive:true});
+addEventListener('click',e=>{
+  const btn=e.target.closest('.copy');
+  if(btn){e.stopPropagation(); const t=btn.getAttribute('data-copy')||'';
+    navigator.clipboard?.writeText(t).then(()=>{btn.textContent='✓ copied'; setTimeout(()=>btn.textContent='⧉ copy',1200);}); return;}
+  if(e.target.closest('button,a,pre,.term'))return; go(i+1);});
+const h=parseInt((location.hash||'').slice(1),10); go(isNaN(h)?0:h-1);
+(function(){
+  const c=document.getElementById('wave'); if(!c) return;
+  const ctx=c.getContext('2d'); let t=0;
+  function draw(){
+    const W=c.width=c.offsetWidth*2||900, H=c.height=168;
+    ctx.clearRect(0,0,W,H); t+=.02;
+    const N=Math.floor(W/10);
+    for(let j=0;j<N;j++){
+      const p=(j/N)*Math.PI*4;
+      const h=Math.max(4,(Math.sin(p+t)*.5+.5)*(Math.sin(p*2.7-t*1.3)*.5+.5)*H*.85+H*.06);
+      const x=j*10+3, y=(H-h)/2;
+      const g=ctx.createLinearGradient(0,y,0,y+h);
+      g.addColorStop(0,'#a78bfa'); g.addColorStop(1,'#7c3aed');
+      ctx.fillStyle=j/N<((t*8)%100)/100?'rgba(103,232,249,.85)':g;
+      ctx.beginPath(); ctx.roundRect?ctx.roundRect(x,y,5,h,3):ctx.rect(x,y,5,h); ctx.fill();
+    }
+    requestAnimationFrame(draw);
+  } draw();
+})();
+</script>
+</body>
+</html>
