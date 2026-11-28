@@ -270,7 +270,7 @@
 					const currentPeak = samplePeak(cursor);
 					const nearbyPeak = Math.max(samplePeak(cursor - sampleRadius), samplePeak(cursor + sampleRadius));
 					const responsivePeak = currentPeak * 0.75 + nearbyPeak * 0.25;
-					const relativePeak = Math.pow(Math.max(0, responsivePeak / 100), 1.15);
+					const relativePeak = Math.pow(Math.max(0, responsivePeak / 100), 0.65);
 					for (let i = 0; i < bars; i++) {
 						const centerDist = Math.abs(i + 0.5 - half) / half;
 						const taper = 0.5 + 0.5 * Math.cos(centerDist * (Math.PI / 2));
@@ -282,10 +282,12 @@
 					}
 				}
 				const loud = Math.max(...targets);
+				const peakFloor = analyser ? 0.03 : 0.18;
 				if (loud > wavePeak) wavePeak = wavePeak + (loud - wavePeak) * 0.35;
-				else wavePeak = Math.max(0.03, wavePeak * 0.992);
+				else wavePeak = Math.max(peakFloor, wavePeak * 0.992);
 				const normalization = mobileDevice ? 1.25 : 1.05;
-				const scale = analyser ? Math.min(18, normalization / Math.max(wavePeak, 0.03)) : 1;
+				const maxScale = analyser ? 18 : 3.5;
+				const scale = Math.min(maxScale, normalization / Math.max(wavePeak, peakFloor));
 				for (let i = 0; i < bars; i++) {
 					const pv = targets[Math.max(0, i - 1)];
 					const nx = targets[Math.min(bars - 1, i + 1)];
@@ -297,7 +299,7 @@
 				}
 				const idle = 0.04 * h;
 				const maxBarH = h * 0.9;
-				const mobileGain = analyser ? 1 : 0.65;
+				const mobileGain = analyser ? 1 : 0.85;
 				for (let i = 0; i < bars; i++) {
 					const barH = Math.min(maxBarH, Math.max(idle, smoothWave[i] * scale * h * 0.7 * mobileGain));
 					const x = i * slot + (slot - barWidth) / 2;
