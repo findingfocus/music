@@ -287,7 +287,7 @@
 				const normalization = mobileDevice ? 1.25 : 1.05;
 				const scale = analyser
 					? Math.min(18, normalization / Math.max(wavePeak, 0.03))
-					: Math.max(1, Math.min(2.8, 0.55 / Math.max(wavePeak, 0.12)));
+					: Math.max(1, Math.min(6, 0.5 / Math.max(wavePeak, 0.04)));
 				for (let i = 0; i < bars; i++) {
 					const pv = targets[Math.max(0, i - 1)];
 					const nx = targets[Math.min(bars - 1, i + 1)];
