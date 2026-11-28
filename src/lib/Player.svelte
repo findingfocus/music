@@ -270,7 +270,7 @@
 					const currentPeak = samplePeak(cursor);
 					const nearbyPeak = Math.max(samplePeak(cursor - sampleRadius), samplePeak(cursor + sampleRadius));
 					const responsivePeak = currentPeak * 0.75 + nearbyPeak * 0.25;
-					const relativePeak = Math.pow(Math.max(0, responsivePeak / 100), 0.8);
+					const relativePeak = Math.pow(Math.max(0, responsivePeak / 100), 0.72);
 					for (let i = 0; i < bars; i++) {
 						const centerDist = Math.abs(i + 0.5 - half) / half;
 						const taper = 0.5 + 0.5 * Math.cos(centerDist * (Math.PI / 2));
@@ -285,7 +285,9 @@
 				if (loud > wavePeak) wavePeak = wavePeak + (loud - wavePeak) * 0.35;
 				else wavePeak = Math.max(0.03, wavePeak * 0.992);
 				const normalization = mobileDevice ? 1.25 : 1.05;
-				const scale = analyser ? Math.min(18, normalization / Math.max(wavePeak, 0.03)) : 1;
+				const scale = analyser
+					? Math.min(18, normalization / Math.max(wavePeak, 0.03))
+					: Math.max(1, Math.min(2.8, 0.55 / Math.max(wavePeak, 0.12)));
 				for (let i = 0; i < bars; i++) {
 					const pv = targets[Math.max(0, i - 1)];
 					const nx = targets[Math.min(bars - 1, i + 1)];
