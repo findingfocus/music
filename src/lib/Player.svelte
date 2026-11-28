@@ -42,7 +42,8 @@
 	let volumeGain: GainNode | null = null;
 	let visualizerFrame = 0;
 	let smoothWave: Float32Array | null = null;
-	let wavePeak = 0;
+	let timeDomainData: Uint8Array<ArrayBuffer> | null = null;
+	let wavePeak = 0.05;
 	const visualizerOn = true;
 
 	// Gap (in CSS px) between waveform bars. Bars are 1 CSS px wide. Rendering
@@ -228,24 +229,30 @@
 				const half = bars / 2;
 				if (!smoothWave || smoothWave.length !== bars) {
 					smoothWave = new Float32Array(bars).fill(0);
-					wavePeak = 0;
+					wavePeak = 0.05;
 				}
 				const slot = w / bars;
 				const barWidth = Math.max(1 * ratio, slot * 0.4);
 				const targets = new Array(bars);
 				if (analyser) {
-					const tdata = new Uint8Array(analyser.frequencyBinCount * 2);
-					analyser.getByteTimeDomainData(tdata);
-					const step = tdata.length / bars;
+					const dataLen = analyser.fftSize;
+					if (!timeDomainData || timeDomainData.length !== dataLen) {
+						timeDomainData = new Uint8Array(dataLen);
+					}
+					analyser.getByteTimeDomainData(timeDomainData);
+					const step = dataLen / bars;
 					for (let i = 0; i < bars; i++) {
 						const from = Math.floor(i * step);
-						const to = Math.min(tdata.length, Math.floor((i + 1) * step));
-						let s = 0;
-						for (let j = from; j < to; j++) s += tdata[j];
-						const raw = Math.abs((s / (to - from) - 128) / 128);
+						const to = Math.min(dataLen, Math.floor((i + 1) * step));
+						let sumSq = 0;
+						for (let j = from; j < to; j++) {
+							const v = (timeDomainData[j] - 128) / 128;
+							sumSq += v * v;
+						}
+						const raw = Math.sqrt(sumSq / Math.max(1, to - from));
 						const centerDist = Math.abs(i + 0.5 - half) / (half - 0.5);
 						const taper = 0.5 + 0.5 * Math.cos(centerDist * (Math.PI / 2));
-						targets[i] = playing ? Math.pow(raw, 0.8) * taper : 0;
+						targets[i] = playing ? Math.pow(raw, 0.65) * taper : 0;
 					}
 				} else {
 					const peaks = track?.peaks ?? [];
@@ -275,21 +282,24 @@
 					}
 				}
 				const loud = Math.max(...targets);
-				if (loud > wavePeak) wavePeak = wavePeak + (loud - wavePeak) * 0.4;
-				else wavePeak = wavePeak * 0.995;
+				if (loud > wavePeak) wavePeak = wavePeak + (loud - wavePeak) * 0.35;
+				else wavePeak = Math.max(0.03, wavePeak * 0.992);
 				const normalization = mobileDevice ? 1.25 : 1.05;
-				const scale = analyser && wavePeak > 0.02 ? normalization / wavePeak : 1;
+				const scale = analyser ? Math.min(18, normalization / Math.max(wavePeak, 0.03)) : 1;
 				for (let i = 0; i < bars; i++) {
 					const pv = targets[Math.max(0, i - 1)];
 					const nx = targets[Math.min(bars - 1, i + 1)];
 					const sp = (pv + targets[i] * 2 + nx) / 4;
-					const response = analyser ? 0.08 : sp > smoothWave[i] ? 0.62 : 0.36;
+					const response = analyser
+						? sp > smoothWave[i] ? 0.28 : 0.10
+						: sp > smoothWave[i] ? 0.32 : 0.15;
 					smoothWave[i] = smoothWave[i] + (sp - smoothWave[i]) * response;
 				}
 				const idle = 0.04 * h;
+				const maxBarH = h * 0.9;
 				const mobileGain = analyser ? 1 : 0.65;
 				for (let i = 0; i < bars; i++) {
-					const barH = Math.max(idle, smoothWave[i] * scale * h * 0.7 * mobileGain);
+					const barH = Math.min(maxBarH, Math.max(idle, smoothWave[i] * scale * h * 0.7 * mobileGain));
 					const x = i * slot + (slot - barWidth) / 2;
 					ctx.fillStyle = 'rgba(142,112,147,0.55)';
 					const r = Math.min(barWidth / 2, barH / 2);
